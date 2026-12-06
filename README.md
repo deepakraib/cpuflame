@@ -2,6 +2,8 @@
 
 `cpuflame` shows where a Linux program spends CPU time, and what to look at next.
 
+![cpuflame HTML report: the verdict, summary tiles, and the first findings with their call paths](docs/images/screenshot.png)
+
 It samples the process with `perf`, draws an interactive flame graph, and writes a short report. The width of each frame is on-CPU time in that function, including everything it called. Blue is the process name, orange is the kernel, and yellow is user code. Click a frame to zoom. Type to search.
 
 The report names the frames that used the most CPU and gives a next step: missing symbols, a spinlock, the allocator, copies, kernel time, or no single hotspot. `cpuflame html` puts the graph and that conclusion on one page.
@@ -11,6 +13,18 @@ See an example report: [deepakraib.github.io/cpuflame](https://deepakraib.github
 ```bash
 python3 tools/cpuflame html -i docs/example.folded -o docs/index.html --title "Example CPU flame report"
 ```
+
+The same report has an interactive flame graph. Click a frame to zoom, or type to search:
+
+![Flame graph section of the report, with search, zoom, and SVG download](docs/images/screenshot-flamegraph.png)
+
+It ends with a diagnosis and an action plan you can tick off:
+
+![Conclusion and action plan section of the report](docs/images/screenshot-plan.png)
+
+Dark mode follows the system setting, or use the Dark button:
+
+![The report in dark mode](docs/images/screenshot-dark.png)
 
 You do not need `flamegraph.pl`. `cpuflame` reads `perf.data` from the machine that recorded it, or a `perf.script` text file sent from another server. Files compressed with gzip, bzip2, xz, or zstd (`perf.script.zst`) are read as they are. Input is read from disk line by line, so a 1 GB `perf.script` needs little memory. A `perf report` file is not enough.
 
