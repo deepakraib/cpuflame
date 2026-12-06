@@ -6,6 +6,12 @@ It samples the process with `perf`, draws an interactive flame graph, and writes
 
 The report names the frames that used the most CPU and gives a next step: missing symbols, a spinlock, the allocator, copies, kernel time, or no single hotspot. `cpuflame html` puts the graph and that conclusion on one page.
 
+See an example report: [deepakraib.github.io/cpuflame](https://deepakraib.github.io/cpuflame/). It is drawn from the built-in sample stacks, not from a real server. To make it again:
+
+```bash
+python3 tools/cpuflame html -i docs/example.folded -o docs/index.html --title "Example CPU flame report"
+```
+
 You do not need `flamegraph.pl`. `cpuflame` reads `perf.data` from the machine that recorded it, or a `perf.script` text file sent from another server. Files compressed with gzip, bzip2, xz, or zstd (`perf.script.zst`) are read as they are. Input is read from disk line by line, so a 1 GB `perf.script` needs little memory. A `perf report` file is not enough.
 
 Run the commands below from this repository. `tools/cpuflame` is a file in the repo, not a command installed on `PATH`.

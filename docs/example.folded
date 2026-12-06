@@ -1,0 +1,8 @@
+python;main;serve;handle;parse_json;decode 30
+python;main;serve;handle;query;find;index_scan;memcmp 90
+python;main;serve;handle;query;find;fetch;memcpy 40
+python;main;serve;handle;query;bson;malloc 55
+python;main;serve;write;compress;deflate 22
+python;main;serve;handle;query;find;read;entry_SYSCALL_64_[k];do_syscall_64_[k];vfs_read_[k] 18
+python;gc;collect;visit 12
+worker;loop;poll;epoll_wait 20
