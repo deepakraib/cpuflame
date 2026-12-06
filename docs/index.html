@@ -3,827 +3,114 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CPU flame report</title>
-<script>try{var t=localStorage.getItem('cpuflame-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<title>cpuflame: see where a Linux program spends CPU time</title>
+<meta name="description" content="cpuflame samples a Linux process with perf, draws an interactive flame graph, and writes what to look at next.">
 <style>
 :root {
-  color-scheme: light;
-  --page: #efece4;
-  --surface: #f7f5ef;
-  --surface-2: #e7e2d6;
-  --line: #1c1a16;
-  --ink: #1c1a16;
-  --ink-2: #3d3a34;
-  --ink-3: #6b655b;
-  --accent: #9a3412;
-  --accent-soft: #f3d2c4;
-  --user: #e6b325;
-  --kernel: #c2410c;
-  --critical: #9f1239;
-  --serious: #c2410c;
-  --warning: #a16207;
-  --good: #3f6212;
-  --track: #ddd6c6;
-  --graph-bg: #f3f0e8;
-  --code-bg: #efe8d8;
-  --shadow: none;
-  --bar: #1c1a16;
-  --bar-ink: #f7f5ef;
+  color-scheme: light dark;
+  --page: #efece4; --surface: #f7f5ef; --line: #1c1a16; --ink: #1c1a16;
+  --ink-2: #3d3a34; --ink-3: #6b655b; --accent: #9a3412; --code-bg: #e7e2d6;
+  --bar: #1c1a16; --bar-ink: #f7f5ef;
 }
 @media (prefers-color-scheme: dark) {
-  :root:where(:not([data-theme="light"])) {
-    color-scheme: dark;
-    --page: #141311;
-    --surface: #1c1b18;
-    --surface-2: #2a2824;
-    --line: #8a8172;
-    --ink: #f3efe6;
-    --ink-2: #d4cec2;
-    --ink-3: #a39b8d;
-    --accent: #fb923c;
-    --accent-soft: #7c2d12;
-    --track: #3a372f;
-    --graph-bg: #1a1916;
-    --code-bg: #26241f;
-    --bar: #0e0d0b;
-    --bar-ink: #f3efe6;
+  :root {
+    --page: #141311; --surface: #1c1a17; --line: #8a8172; --ink: #f3efe6;
+    --ink-2: #d6d0c4; --ink-3: #a39b8c; --accent: #fb923c; --code-bg: #26231f;
+    --bar: #0b0a09; --bar-ink: #f3efe6;
   }
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #141311;
-  --surface: #1c1b18;
-  --surface-2: #2a2824;
-  --line: #8a8172;
-  --ink: #f3efe6;
-  --ink-2: #d4cec2;
-  --ink-3: #a39b8d;
-  --accent: #fb923c;
-  --accent-soft: #7c2d12;
-  --track: #3a372f;
-  --graph-bg: #1a1916;
-  --code-bg: #26241f;
-  --bar: #0e0d0b;
-  --bar-ink: #f3efe6;
-  --shadow: none;
+  .btn.primary { color: #141311 !important; }
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 52px; }
-body {
-  margin: 0;
-  background:
-    linear-gradient(90deg, transparent 0 18px, rgba(28,26,22,0.04) 18px 19px, transparent 19px) 0 0 / 100% 28px,
-    var(--page);
-  color: var(--ink);
-  font: 15px/1.45 "Liberation Sans", "Nimbus Sans", "DejaVu Sans", sans-serif;
-}
-code, .mono { font-family: "Liberation Mono", "DejaVu Sans Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 16px/1.6 "Helvetica Neue", Arial, "Liberation Sans", sans-serif; }
 a { color: var(--accent); }
-.wrap { width: min(1180px, calc(100% - 28px)); margin: 0 auto; }
-
-.topbar {
-  position: sticky; top: 0; z-index: 20;
-  background: var(--bar);
-  color: var(--bar-ink);
-  border-bottom: 3px solid var(--accent);
-}
-.topbar .wrap { display: flex; align-items: center; gap: 16px; min-height: 48px; }
-.brand { font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 13px; white-space: nowrap; }
-.brand small { color: #c4b8a4; font-weight: 500; margin-left: 8px; letter-spacing: 0; text-transform: none; }
-.nav { display: flex; gap: 0; overflow-x: auto; flex: 1; scrollbar-width: none; }
-.nav a {
-  color: #e7e0d2; text-decoration: none; padding: 14px 12px; font-size: 13px; white-space: nowrap;
-  border-bottom: 3px solid transparent;
-}
-.nav a:hover, .nav a.on { color: white; border-bottom-color: var(--accent); background: transparent; }
-.tools { display: flex; gap: 6px; }
-.btn {
-  appearance: none; border: 1px solid #6d6456; background: transparent; color: var(--bar-ink);
-  border-radius: 0; padding: 5px 10px; font: 600 12px/1.2 inherit; cursor: pointer;
-  display: inline-flex; align-items: center; gap: 6px; letter-spacing: 0.02em;
-}
-.topbar .btn:hover { border-color: white; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: white; }
-main .btn { color: var(--ink); border-color: var(--ink); background: transparent; }
-main .btn:hover { background: var(--ink); color: var(--page); }
-.btn:focus-visible, .nav a:focus-visible, input:focus-visible, summary:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px;
-}
-
-.hero { padding: 28px 0 4px; border-bottom: 1px solid var(--ink); }
-.eyebrow { color: var(--accent); font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 700; margin: 0 0 8px; }
-.verdict { display: block; }
-.verdict h1 {
-  font-size: clamp(28px, 4vw, 44px); line-height: 1.05; letter-spacing: -0.03em;
-  margin: 0; font-weight: 750; max-width: 18ch;
-}
-.lede { color: var(--ink-2); max-width: 70ch; margin: 14px 0 0; font-size: 16px; }
-
-.chip {
-  display: inline-flex; align-items: center; gap: 6px; border-radius: 0; padding: 2px 8px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-  border: 1px solid var(--ink); background: transparent; color: var(--ink);
-}
-.chip .dot { width: 8px; height: 8px; border-radius: 0; display: inline-block; }
-.sev-critical .dot { background: var(--critical); }
-.sev-serious .dot { background: var(--serious); }
-.sev-warning .dot { background: var(--warning); }
-.sev-good .dot { background: var(--good); }
-.chip.cat { font-weight: 600; }
-
-.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 22px 0 8px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
-.tile {
-  background: transparent; border: 0; border-right: 1px solid var(--line); border-radius: 0;
-  box-shadow: none; padding: 12px 14px 14px 0; min-width: 0;
-}
-.tile:last-child { border-right: 0; }
-.tile .label { color: var(--ink-3); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 700; }
-.tile .value { font-size: 28px; font-weight: 750; letter-spacing: -0.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.tile .sub { color: var(--ink-2); font-size: 12.5px; margin-top: 2px; overflow-wrap: anywhere; }
-.tile.wide { grid-column: span 2; }
-.split { display: flex; height: 8px; border-radius: 0; overflow: hidden; margin: 10px 0 6px; gap: 2px; background: transparent; }
-.split span { display: block; height: 100%; }
-.split .u { background: var(--user); }
-.split .k { background: var(--kernel); }
-.split-legend { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.key { display: inline-block; width: 10px; height: 10px; border-radius: 0; margin-right: 6px; vertical-align: -1px; }
-
-section { margin: 36px 0; }
-.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; border-bottom: 2px solid var(--ink); padding-bottom: 6px; }
-h2 { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; margin: 0; font-weight: 750; }
-.hint { color: var(--ink-3); font-size: 13px; margin: 0; }
-
-.findings { display: grid; gap: 0; border-top: 1px solid var(--ink); }
-.finding {
-  background: transparent; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0;
-  border-left: 0; box-shadow: none; overflow: hidden;
-}
-.finding-head { display: grid; grid-template-columns: 52px minmax(0, 1fr) 120px; gap: 16px; padding: 18px 0 6px; align-items: start; }
-.rank {
-  width: auto; height: auto; border-radius: 0; background: transparent; color: var(--accent);
-  display: block; font-weight: 750; font-size: 28px; letter-spacing: -0.04em; font-variant-numeric: tabular-nums;
-}
-.finding h3 { margin: 2px 0 8px; font-size: 20px; line-height: 1.25; overflow-wrap: anywhere; letter-spacing: -0.02em; }
-.meta { display: flex; gap: 6px; flex-wrap: wrap; }
-.share { text-align: right; }
-.share .num { font-size: 32px; font-weight: 750; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-.share .of { color: var(--ink-3); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
-.meter { height: 3px; border-radius: 0; background: var(--track); overflow: hidden; margin-top: 8px; }
-.meter span { display: block; height: 100%; border-radius: 0; }
-.sev-critical .meter span { background: var(--critical); }
-.sev-serious .meter span { background: var(--serious); }
-.sev-warning .meter span { background: var(--warning); }
-.finding-body { padding: 0 0 18px 68px; }
-.steps { margin: 2px 0 12px; padding-left: 18px; }
-.finding-body h4 { margin: 12px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--ink-3); }
-.steps li { margin: 4px 0; overflow-wrap: anywhere; }
-.path {
-  display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 12px;
-  background: transparent; border-radius: 0; padding: 0; border-left: 3px solid var(--accent); padding-left: 10px;
-}
-.path code { background: transparent; border: 0; border-radius: 0; padding: 0; max-width: 100%; overflow-wrap: anywhere; color: var(--ink); }
-.path .sep { color: var(--accent); font-size: 12px; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
-
-.plan { display: grid; grid-template-columns: 0.9fr 1.3fr 0.9fr; gap: 18px; }
-.panel { background: transparent; border: 0; border-top: 2px solid var(--ink); border-radius: 0; padding: 12px 0 0; box-shadow: none; min-width: 0; }
-.panel h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; }
-.panel ul, .panel ol { margin: 0; padding-left: 18px; }
-.panel li { margin: 0 0 10px; overflow-wrap: anywhere; }
-.todo { list-style: none; padding-left: 0 !important; }
-.todo li { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; }
-.todo input { margin-top: 4px; accent-color: var(--accent); }
-.todo input:checked + span { color: var(--ink-3); text-decoration: line-through; }
-
-.bars { background: transparent; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
-.bar { display: grid; grid-template-columns: minmax(140px, 280px) minmax(0, 1fr) 64px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--track); }
-.bar .name { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bar .track { height: 8px; border-radius: 0; background: var(--track); overflow: hidden; }
-.bar .fill { display: block; height: 100%; background: var(--accent); border-radius: 0; }
-.bar .pct { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
-
-.graph-card { background: var(--graph-bg); border: 1px solid var(--ink); border-radius: 0; box-shadow: none; overflow: hidden; }
-.toolbar { display: flex; gap: 8px; align-items: center; padding: 8px; border-bottom: 1px solid var(--ink); flex-wrap: wrap; background: var(--surface); }
-.search { position: relative; flex: 1 1 260px; min-width: 200px; }
-.search input, .filter {
-  width: 100%; border: 1px solid var(--ink); background: var(--page); color: var(--ink);
-  border-radius: 0; padding: 8px 10px 8px 28px; font: 13.5px/1.2 inherit;
-}
-.filter { padding-left: 10px; }
-.search svg { background: none !important; position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--ink-3); }
-.matches { font-size: 12px; color: var(--ink-2); min-width: 150px; font-variant-numeric: tabular-nums; }
-.legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); padding: 0 4px; }
-#stage { overflow: auto; max-height: 72vh; background: var(--graph-bg); }
-#stage.tall { max-height: none; }
-#stage svg { display: block; background: var(--graph-bg) !important; }
-#stage #bg { fill: var(--graph-bg); }
-#stage text.title, #stage #details, #stage #searchlabel { fill: var(--ink-2); }
-#stage #unzoom { fill: var(--accent); }
-
-.tabs { display: inline-flex; background: transparent; border-radius: 0; padding: 0; gap: 0; border-bottom: 1px solid var(--ink); }
-.tabs button {
-  border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ink-2);
-  padding: 8px 14px; border-radius: 0; cursor: pointer; font: 700 12px/1.2 inherit; letter-spacing: 0.08em; text-transform: uppercase;
-}
-.tabs button[aria-selected="true"] { background: transparent; color: var(--ink); box-shadow: none; border-bottom-color: var(--accent); }
-.table-card { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: hidden; }
-.table-tools { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--ink); align-items: center; flex-wrap: wrap; }
-.table-tools .filter { max-width: 340px; }
-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-th, td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--track); vertical-align: top; }
-tr:last-child td { border-bottom: 0; }
-th { font-size: 11px; color: var(--ink-3); font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
-th.num, td.num { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
-td .fn { overflow-wrap: anywhere; font-weight: 650; }
-td details summary { cursor: pointer; color: var(--accent); font-size: 12px; margin-top: 3px; }
-td details code { display: block; margin-top: 4px; color: var(--ink-2); overflow-wrap: anywhere; }
-td .inline-meter { height: 3px; background: var(--track); border-radius: 0; margin-top: 6px; overflow: hidden; }
-td .inline-meter span { display: block; height: 100%; background: var(--ink); }
-tr:hover td { background: transparent; }
-.hidden { display: none !important; }
-
-.method { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
-.method .panel p { margin: 0; color: var(--ink-2); font-size: 14px; }
-footer { color: var(--ink-3); font-size: 12px; padding: 18px 0 40px; border-top: 2px solid var(--ink); margin-top: 28px; }
-
-.toast {
-  position: fixed; bottom: 16px; left: 16px; transform: none; opacity: 0;
-  background: var(--bar); color: var(--bar-ink); padding: 8px 12px; border-radius: 0;
-  font-size: 13px; border-left: 3px solid var(--accent); pointer-events: none; z-index: 50;
-}
-.toast.show { opacity: 1; }
-
-@media (max-width: 980px) {
-  .tiles { grid-template-columns: 1fr 1fr; }
-  .tile { border-bottom: 1px solid var(--line); padding-right: 10px; }
-  .plan, .method { grid-template-columns: 1fr; }
-  .finding-head { grid-template-columns: 40px minmax(0, 1fr); }
-  .share { grid-column: 2; text-align: left; }
-  .finding-body { padding-left: 0; }
-  .tile.wide { grid-column: auto; }
-  .nav { display: none; }
-  .verdict h1 { max-width: none; }
-}
-@media (max-width: 560px) {
-  .bar { grid-template-columns: minmax(0, 1fr) 58px; }
-  .bar .track { grid-column: 1 / -1; grid-row: 2; }
-  .tiles { grid-template-columns: 1fr; }
-}
-@media print {
-  .topbar, .toolbar, .actions, .table-tools, .tools { display: none !important; }
-  body { background: white; }
-  #stage { max-height: none; overflow: visible; }
-}
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+code, pre { font-family: "Liberation Mono", "DejaVu Sans Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+.bar { background: var(--bar); color: var(--bar-ink); border-bottom: 3px solid var(--accent); }
+.bar .in { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px; max-width: 1080px; margin: 0 auto; }
+.bar b { letter-spacing: .08em; }
+.bar a { color: var(--bar-ink); text-decoration: none; margin-left: 20px; font-size: 14px; }
+.bar a:hover { text-decoration: underline; }
+main { max-width: 1080px; margin: 0 auto; padding: 0 24px 64px; }
+.hero { padding: 56px 0 32px; }
+.kicker { color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 12px; }
+h1 { font-size: clamp(34px, 5vw, 54px); line-height: 1.08; letter-spacing: -.02em; margin: 0 0 18px; max-width: 760px; }
+.lede { font-size: 19px; color: var(--ink-2); max-width: 720px; margin: 0 0 28px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-block; padding: 10px 18px; border: 1.5px solid var(--line); color: var(--ink); text-decoration: none; font-weight: 600; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:hover { filter: brightness(1.08); }
+h2 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; border-bottom: 2px solid var(--line); padding-bottom: 8px; margin: 56px 0 20px; }
+figure { margin: 0 0 40px; }
+figure img { width: 100%; height: auto; display: block; border: 1px solid var(--line); background: var(--surface); }
+figcaption { color: var(--ink-3); font-size: 14px; margin-top: 10px; }
+figcaption b { color: var(--ink); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+@media (max-width: 760px) { .two { grid-template-columns: 1fr; } .bar a.hide-sm { display: none; } }
+.points { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 0; margin: 0; list-style: none; }
+.points li { border-top: 2px solid var(--line); padding-top: 12px; color: var(--ink-2); font-size: 15px; }
+.points b { display: block; color: var(--ink); margin-bottom: 4px; }
+@media (max-width: 760px) { .points { grid-template-columns: 1fr; } }
+pre { background: var(--code-bg); padding: 16px 18px; overflow-x: auto; border-left: 3px solid var(--accent); margin: 0 0 16px; line-height: 1.5; }
+.step { color: var(--ink-3); font-size: 14px; margin: 18px 0 6px; }
+.note { color: var(--ink-3); font-size: 14px; }
+footer { border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13px; padding: 20px 24px; text-align: center; }
 </style>
 </head>
 <body>
-<header class="topbar"><div class="wrap"><div class="brand">cpuflame<small>CPU flame report</small></div><nav class="nav" aria-label="Sections"><a href="#summary">Summary</a><a href="#findings">Findings</a><a href="#plan">Action plan</a><a href="#threads">Threads</a><a href="#graph">Flame graph</a><a href="#frames">Hot functions</a><a href="#method">Method</a></nav><div class="tools"><button type="button" class="btn" id="theme">Dark</button><button type="button" class="btn" id="print">Print</button></div></div></header>
-<main class="wrap">
-<section class="hero" id="summary"><p class="eyebrow">Verdict</p><div class="verdict"><h1>Memcmp is 31.4% of self time.</h1></div><p class="lede"><span class="chip sev-critical"><span class="dot"></span>High impact</span> 5 findings below, largest cause first. Percentages are shares of on-CPU time.</p><div class="tiles"><div class="tile"><div class="label">Folded stacks</div><div class="value">8</div><div class="sub">287 weight in 8 folded stacks</div></div><div class="tile wide"><div class="label">Where the CPU ran</div><div class="split" role="img" aria-label="user code 93.7 percent, kernel 6.3 percent"><span class="u" style="width:93.73%"></span><span class="k" style="width:6.27%"></span></div><div class="split-legend"><span><i class="key" style="background:var(--user)"></i>User code 93.7%</span><span><i class="key" style="background:var(--kernel)"></i>Kernel 6.3%</span></div></div><div class="tile"><div class="label">Busiest thread group</div><div class="value">93.0%</div><div class="sub">python</div></div><div class="tile"><div class="label">Symbols</div><div class="value">Named</div><div class="sub">nearly every frame has a symbol</div></div><div class="tile"><div class="label">Weighted by</div><div class="value">Folded counts</div><div class="sub">as written in the input</div></div><div class="tile wide"><div class="label">Where the work narrows</div><div class="value">51.6%</div><div class="sub mono">find</div></div></div></section>
-<section id="findings"><div class="section-head"><h2>Findings</h2><p class="hint">Each card: what, how much, the call path, and what to do next.</p></div><div class="findings"><article class="finding sev-critical" id="finding-1"><div class="finding-head"><div class="rank">1</div><div><h3>Memcmp is 31.4% of self time</h3><div class="meta"><span class="chip sev-critical"><span class="dot"></span>High impact</span><span class="chip cat">CPU hotspot</span></div></div><div class="share"><div class="num">31.4%</div><div class="of">of on-CPU time</div><div class="meter" aria-hidden="true"><span style="width:31.36%"></span></div></div></div><div class="finding-body"><div class="path" aria-label="call path"><code>python</code><span class="sep" aria-hidden="true">›</span><code>main</code><span class="sep" aria-hidden="true">›</span><code>serve</code><span class="sep" aria-hidden="true">›</span><code>handle</code><span class="sep" aria-hidden="true">›</span><code>query</code><span class="sep" aria-hidden="true">›</span><code>find</code><span class="sep" aria-hidden="true">›</span><code>index_scan</code><span class="sep" aria-hidden="true">›</span><code>memcmp</code></div><h4>Do next</h4><ol class="steps"><li>Optimize memcmp first. This is where the CPU was. If it is server code you do not build, reduce the work that reaches it: the path shows the caller.</li></ol><div class="actions"><button type="button" class="btn" data-highlight="memcmp">Show in flame graph</button><button type="button" class="btn" data-copy="python → main → serve → handle → query → find → index_scan → memcmp">Copy path</button></div></div></article><article class="finding sev-serious" id="finding-2"><div class="finding-head"><div class="rank">2</div><div><h3>Malloc is 19.2% of self time</h3><div class="meta"><span class="chip sev-serious"><span class="dot"></span>Medium impact</span><span class="chip cat">Allocator</span></div></div><div class="share"><div class="num">19.2%</div><div class="of">of on-CPU time</div><div class="meter" aria-hidden="true"><span style="width:19.16%"></span></div></div></div><div class="finding-body"><div class="path" aria-label="call path"><code>python</code><span class="sep" aria-hidden="true">›</span><code>main</code><span class="sep" aria-hidden="true">›</span><code>serve</code><span class="sep" aria-hidden="true">›</span><code>handle</code><span class="sep" aria-hidden="true">›</span><code>query</code><span class="sep" aria-hidden="true">›</span><code>bson</code><span class="sep" aria-hidden="true">›</span><code>malloc</code></div><h4>Do next</h4><ol class="steps"><li>Cut the allocation rate. The caller is bson.</li></ol><div class="actions"><button type="button" class="btn" data-highlight="malloc">Show in flame graph</button><button type="button" class="btn" data-copy="python → main → serve → handle → query → bson → malloc">Copy path</button></div></div></article><article class="finding sev-serious" id="finding-3"><div class="finding-head"><div class="rank">3</div><div><h3>Memcpy is 13.9% of self time</h3><div class="meta"><span class="chip sev-serious"><span class="dot"></span>Medium impact</span><span class="chip cat">Memory copies</span></div></div><div class="share"><div class="num">13.9%</div><div class="of">of on-CPU time</div><div class="meter" aria-hidden="true"><span style="width:13.94%"></span></div></div></div><div class="finding-body"><div class="path" aria-label="call path"><code>python</code><span class="sep" aria-hidden="true">›</span><code>main</code><span class="sep" aria-hidden="true">›</span><code>serve</code><span class="sep" aria-hidden="true">›</span><code>handle</code><span class="sep" aria-hidden="true">›</span><code>query</code><span class="sep" aria-hidden="true">›</span><code>find</code><span class="sep" aria-hidden="true">›</span><code>fetch</code><span class="sep" aria-hidden="true">›</span><code>memcpy</code></div><h4>Do next</h4><ol class="steps"><li>Cut copies. The caller is fetch.</li></ol><div class="actions"><button type="button" class="btn" data-highlight="memcpy">Show in flame graph</button><button type="button" class="btn" data-copy="python → main → serve → handle → query → find → fetch → memcpy">Copy path</button></div></div></article><article class="finding sev-serious" id="finding-4"><div class="finding-head"><div class="rank">4</div><div><h3>parse_json is 10.5% of inclusive time</h3><div class="meta"><span class="chip sev-serious"><span class="dot"></span>Medium impact</span><span class="chip cat">Library</span></div></div><div class="share"><div class="num">10.5%</div><div class="of">of on-CPU time</div><div class="meter" aria-hidden="true"><span style="width:10.45%"></span></div></div></div><div class="finding-body"><div class="path" aria-label="call path"><code>python</code><span class="sep" aria-hidden="true">›</span><code>main</code><span class="sep" aria-hidden="true">›</span><code>serve</code><span class="sep" aria-hidden="true">›</span><code>handle</code><span class="sep" aria-hidden="true">›</span><code>parse_json</code><span class="sep" aria-hidden="true">›</span><code>decode</code></div><h4>Evidence</h4><ul class="steps"><li>The cost is in this parsing code. The hottest frame is decode. The caller is handle.</li></ul><div class="actions"><button type="button" class="btn" data-highlight="decode">Show in flame graph</button><button type="button" class="btn" data-copy="python → main → serve → handle → parse_json → decode">Copy path</button></div></div></article><article class="finding sev-warning" id="finding-5"><div class="finding-head"><div class="rank">5</div><div><h3>Deflate is 7.7% of inclusive time</h3><div class="meta"><span class="chip sev-warning"><span class="dot"></span>Low impact</span><span class="chip cat">Library</span></div></div><div class="share"><div class="num">7.7%</div><div class="of">of on-CPU time</div><div class="meter" aria-hidden="true"><span style="width:7.67%"></span></div></div></div><div class="finding-body"><div class="path" aria-label="call path"><code>python</code><span class="sep" aria-hidden="true">›</span><code>main</code><span class="sep" aria-hidden="true">›</span><code>serve</code><span class="sep" aria-hidden="true">›</span><code>write</code><span class="sep" aria-hidden="true">›</span><code>compress</code><span class="sep" aria-hidden="true">›</span><code>deflate</code></div><h4>Evidence</h4><ul class="steps"><li>The cost is in this compression code. The caller is compress.</li></ul><div class="actions"><button type="button" class="btn" data-highlight="deflate">Show in flame graph</button><button type="button" class="btn" data-copy="python → main → serve → write → compress → deflate">Copy path</button></div></div></article></div></section>
-<section id="plan"><div class="section-head"><h2>Conclusion and action plan</h2><p class="hint">Tick steps off as you go. The ticks are not saved.</p></div><div class="plan"><div class="panel"><h3>Diagnosis</h3><ul><li>Memcmp is 31.4% of self time.</li><li>Malloc is 19.2% of self time.</li><li>Memcpy is 13.9% of self time.</li><li>parse_json is 10.5% of inclusive time.</li><li>Deflate is 7.7% of inclusive time.</li></ul></div><div class="panel"><h3>Action plan</h3><ol class="todo"><li><input type="checkbox" aria-label="done"><span>Optimize memcmp first. This is where the CPU was. If it is server code you do not build, reduce the work that reaches it: the path shows the caller.</span></li><li><input type="checkbox" aria-label="done"><span>Cut the allocation rate. The caller is bson.</span></li><li><input type="checkbox" aria-label="done"><span>Cut copies. The caller is fetch.</span></li></ol></div><div class="panel"><h3>Read with care</h3><ul><li>python alone is 93.0% of on-CPU time, which is a large share for a single thread.</li></ul></div></div></section>
-<section id="threads"><div class="section-head"><h2>Where the samples went</h2><p class="hint">Thread groups holding at least 1% of on-CPU time.</p></div><div class="bars"><div class="bar" title="python: 93.0%"><div class="name">python</div><div class="track"><span class="fill" style="width:93.03%"></span></div><div class="pct">93.0%</div></div><div class="bar" title="worker: 7.0%"><div class="name">worker</div><div class="track"><span class="fill" style="width:6.97%"></span></div><div class="pct">7.0%</div></div></div></section>
-<section id="graph"><div class="section-head"><h2>Flame graph</h2><p class="hint">Click a frame to zoom. Press / to search. Esc clears.</p></div><div class="graph-card"><div class="toolbar"><label class="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="flame-q" type="search" placeholder="Search functions (Enter zooms to the first match)" autocomplete="off" aria-label="Search functions"></label><span class="matches" id="matches" aria-live="polite"></span><button type="button" class="btn" id="reset">Reset zoom</button><button type="button" class="btn" id="tall">Full height</button><button type="button" class="btn" id="download">Download SVG</button><span class="legend"><span><i class="key" style="background:#3d7eb5"></i>thread</span><span><i class="key" style="background:var(--kernel)"></i>kernel</span><span><i class="key" style="background:var(--user)"></i>user code</span></span></div><div id="stage" data-icicle="0"><svg xmlns="http://www.w3.org/2000/svg" width="1200" height="266" onload="init()" data-plot-width="1180" data-xpad="10" data-header="76">
-<style>
-svg { user-select: none; background: #f6f6f6; }
-text { font-family: Verdana, sans-serif; font-size: 12px; }
-text.title { font-size: 16px; font-weight: bold; }
-text.label { font-size: 12px; fill: #161616; }
-#unzoom { cursor: pointer; fill: #0645ad; }
-g.frame { cursor: pointer; }
-rect.box { stroke: #ffffff; stroke-width: 0.4; }
-</style>
-<script type="text/ecmascript">
-function init() {
-  var svg = document.querySelector("svg[data-plot-width]");
-  if (!svg) svg = document.documentElement;
-  var plotWidth = parseFloat(svg.getAttribute("data-plot-width"));
-  var xpad = parseFloat(svg.getAttribute("data-xpad"));
-  var frames = Array.prototype.slice.call(document.querySelectorAll("g.frame"));
-  var query = "";
-  var searchLabel = document.getElementById("searchlabel");
-  var details = document.getElementById("details");
+<div class="bar"><div class="in">
+  <b>CPUFLAME</b>
+  <nav><a class="hide-sm" href="#screens">Screenshots</a><a class="hide-sm" href="#start">Quick start</a><a href="example.html">Example report</a><a href="https://github.com/deepakraib/cpuflame">GitHub</a></nav>
+</div></div>
+<main>
+  <section class="hero">
+    <p class="kicker">perf → flame graph → what to do next</p>
+    <h1>See where a Linux program spends CPU time.</h1>
+    <p class="lede"><code>cpuflame</code> samples a process with <code>perf</code>, draws an interactive flame graph, and writes a short report: which functions used the CPU, the call path that got there, and what to look at next. One Python file, no <code>flamegraph.pl</code> needed.</p>
+    <div class="cta">
+      <a class="btn primary" href="example.html">Open the example report</a>
+      <a class="btn" href="https://github.com/deepakraib/cpuflame">View on GitHub</a>
+    </div>
+  </section>
 
-  function place(g, x, y, w) {
-    var box = g.querySelector("rect.box");
-    var clip = g.querySelector("rect.clip");
-    var text = g.querySelector("text.label");
-    box.setAttribute("x", x);
-    box.setAttribute("y", y);
-    box.setAttribute("width", w);
-    clip.setAttribute("x", x);
-    clip.setAttribute("y", y);
-    clip.setAttribute("width", w);
-    text.setAttribute("x", x + 3);
-    text.setAttribute("y", y + 12);
-    text.style.display = w < 36 ? "none" : "";
-  }
+  <h2 id="screens">What the report looks like</h2>
+  <figure>
+    <a href="example.html"><img src="images/screenshot.png" width="1600" height="1251" alt="cpuflame report: the verdict, summary tiles, and the first findings with their call paths"></a>
+    <figcaption><b>Verdict and findings.</b> The biggest cost comes first, then each finding with its share of CPU, its call path, and a next step.</figcaption>
+  </figure>
+  <figure>
+    <a href="example.html#graph"><img src="images/screenshot-flamegraph.png" width="1600" height="445" alt="Flame graph section with search, zoom and SVG download" loading="lazy"></a>
+    <figcaption><b>Interactive flame graph.</b> Frame width is on-CPU time. Click a frame to zoom, type to search, download the SVG.</figcaption>
+  </figure>
+  <div class="two">
+    <figure>
+      <img src="images/screenshot-plan.png" width="1600" height="457" alt="Conclusion and action plan section" loading="lazy">
+      <figcaption><b>Action plan.</b> The diagnosis and steps you can tick off.</figcaption>
+    </figure>
+    <figure>
+      <img src="images/screenshot-dark.png" width="1600" height="1251" alt="The report in dark mode" loading="lazy">
+      <figcaption><b>Dark mode.</b> Follows your system setting, or use the button.</figcaption>
+    </figure>
+  </div>
+  <p class="note">The screenshots and the example report are drawn from sample stacks built into cpuflame, not from a real server.</p>
 
-  function matchedShare(q) {
-    // Width of matched frames that are not inside another match, as a share of the root.
-    if (!q) return 0;
-    var matched = {};
-    for (var i = 0; i < frames.length; i++) {
-      if (frames[i].getAttribute("data-name").toLowerCase().indexOf(q) !== -1) matched[frames[i].getAttribute("id")] = frames[i];
-    }
-    var width = 0;
-    for (var id in matched) {
-      var parts = id.split("_");
-      var nested = false;
-      for (var n = parts.length - 1; n > 1; n--) {
-        if (matched[parts.slice(0, n).join("_")]) { nested = true; break; }
-      }
-      if (!nested) width += parseFloat(matched[id].getAttribute("data-ow"));
-    }
-    return plotWidth > 0 ? Math.min(100, 100 * width / plotWidth) : 0;
-  }
+  <h2>What it tells you</h2>
+  <ul class="points">
+    <li><b>Hot functions</b>The frames with the most self and inclusive time, and the path that called them.</li>
+    <li><b>Likely cause</b>Missing symbols, a spinlock, the allocator, memory copies, kernel time, or no single hotspot.</li>
+    <li><b>Next step</b>A concrete action for each finding, collected into a plan at the end.</li>
+  </ul>
 
-  function applySearch() {
-    var q = query.toLowerCase();
-    var hits = 0;
-    for (var i = 0; i < frames.length; i++) {
-      var f = frames[i];
-      var box = f.querySelector("rect.box");
-      var name = f.getAttribute("data-name").toLowerCase();
-      if (!q) {
-        box.setAttribute("fill", f.getAttribute("data-fill"));
-      } else if (name.indexOf(q) !== -1) {
-        hits++;
-        box.setAttribute("fill", "#b06ad6");
-      } else {
-        box.setAttribute("fill", "#d5d5d5");
-      }
-    }
-    var pct = matchedShare(q);
-    if (q) {
-      var noun = hits === 1 ? " frame" : " frames";
-      searchLabel.textContent = "search: " + query + "  (" + hits + noun + ", " + pct.toFixed(1) + "% of the drawn graph, Enter zooms to the first)";
-    } else {
-      searchLabel.textContent = "Type to search. Click a frame to zoom. Esc clears.";
-    }
-    try {
-      window.dispatchEvent(new CustomEvent("flamesearch", {detail: {query: query, hits: hits, pct: pct}}));
-    } catch (err) {}
-  }
-
-  function reset() {
-    for (var i = 0; i < frames.length; i++) {
-      var f = frames[i];
-      f.style.display = "";
-      place(
-        f,
-        parseFloat(f.getAttribute("data-ox")),
-        parseFloat(f.getAttribute("data-oy")),
-        parseFloat(f.getAttribute("data-ow"))
-      );
-    }
-    details.textContent = "Hover a frame for samples and percentages.";
-    applySearch();
-  }
-
-  function zoom(g) {
-    var ox = parseFloat(g.getAttribute("data-ox"));
-    var oy = parseFloat(g.getAttribute("data-oy"));
-    var ow = parseFloat(g.getAttribute("data-ow"));
-    var id = g.getAttribute("id");
-    var headerY = parseFloat(svg.getAttribute("data-header"));
-    if (!(ow > 0)) return;
-    var prefix = id + "_";
-    var members = [];
-    var top = oy;
-    for (var i = 0; i < frames.length; i++) {
-      var f = frames[i];
-      var fid = f.getAttribute("id");
-      var inside = fid === id || fid.indexOf(prefix) === 0;
-      if (!inside) {
-        f.style.display = "none";
-        continue;
-      }
-      members.push(f);
-      var fy = parseFloat(f.getAttribute("data-oy"));
-      if (fy < top) top = fy;
-    }
-    var shift = headerY - top;
-    for (var j = 0; j < members.length; j++) {
-      var member = members[j];
-      member.style.display = "";
-      var fx = parseFloat(member.getAttribute("data-ox"));
-      var memberY = parseFloat(member.getAttribute("data-oy"));
-      var fw = parseFloat(member.getAttribute("data-ow"));
-      place(member, xpad + ((fx - ox) / ow) * plotWidth, memberY + shift, (fw / ow) * plotWidth);
-    }
-    applySearch();
-    details.textContent = g.getAttribute("data-tip");
-  }
-
-  for (var i = 0; i < frames.length; i++) {
-    (function(f) {
-      f.addEventListener("mouseover", function(ev) {
-        ev.stopPropagation();
-        details.textContent = f.getAttribute("data-tip");
-      });
-      f.addEventListener("click", function(ev) {
-        ev.stopPropagation();
-        zoom(f);
-      });
-    })(frames[i]);
-  }
-
-  document.getElementById("unzoom").addEventListener("click", function(ev) {
-    ev.stopPropagation();
-    reset();
-  });
-
-  window.addEventListener("keydown", function(ev) {
-    var target = ev.target;
-    if (target && target.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-    if (target && target.isContentEditable) return;
-    if (window.flameKeysOff) return;
-    if (ev.key === "Escape") {
-      if (query) query = "";
-      else reset();
-      applySearch();
-      ev.preventDefault();
-      return;
-    }
-    if (ev.key === "Backspace") {
-      query = query.slice(0, -1);
-      applySearch();
-      ev.preventDefault();
-      return;
-    }
-    if (ev.key === "Enter") {
-      var q = query.toLowerCase();
-      for (var n = 0; n < frames.length; n++) {
-        var visible = frames[n].style.display !== "none";
-        var name = frames[n].getAttribute("data-name").toLowerCase();
-        if (visible && q && name.indexOf(q) !== -1) {
-          zoom(frames[n]);
-          break;
-        }
-      }
-      ev.preventDefault();
-      return;
-    }
-    if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-      query += ev.key;
-      applySearch();
-      ev.preventDefault();
-    }
-  });
-
-  applySearch();
-  window.flameSearch = function(q, quiet) {
-    query = q || "";
-    applySearch();
-    if (quiet) return;
-    var stage = document.getElementById("stage");
-    if (stage && stage.scrollIntoView) stage.scrollIntoView({behavior: "smooth", block: "start"});
-  };
-  window.flameReset = function() {
-    query = "";
-    reset();
-  };
-  window.flameZoomFirst = function() {
-    var q = query.toLowerCase();
-    for (var n = 0; n < frames.length; n++) {
-      if (q && frames[n].getAttribute("data-name").toLowerCase().indexOf(q) !== -1) {
-        zoom(frames[n]);
-        return;
-      }
-    }
-  };
-}
-</script>
-<rect id="bg" x="0" y="0" width="1200" height="266" fill="#f6f6f6"/>
-<text class="title" x="10" y="24">Example CPU flame report</text>
-<text id="unzoom" x="1090" y="24">Reset zoom</text>
-<text id="details" x="10" y="46" fill="#333">Hover a frame for samples and percentages.</text>
-<text id="searchlabel" x="10" y="66" fill="#555">Type to search. Click a frame to zoom. Esc clears.</text>
-<g class="frame" id="f" data-name="all" data-fill="rgb(188,188,188)" data-ox="10.00" data-oy="236.00" data-ow="1180.00" data-tip="all — 287 weight, 100.0% of total, 100.0% of parent, self 0 (0.0%)">
-<title>all — 287 weight, 100.0% of total, 100.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf"><rect class="clip" x="10.00" y="236.00" width="1180.00" height="16"/></clipPath>
-<rect class="box" x="10.00" y="236.00" width="1180.00" height="16" fill="rgb(188,188,188)"/>
-<text class="label" x="13.00" y="248.00" clip-path="url(#cf)">all</text>
-</g>
-<g class="frame" id="f_0" data-name="python" data-fill="rgb(74,100,186)" data-ox="10.00" data-oy="220.00" data-ow="1097.77" data-tip="python — 267 weight, 93.0% of total, 93.0% of parent, self 0 (0.0%)">
-<title>python — 267 weight, 93.0% of total, 93.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0"><rect class="clip" x="10.00" y="220.00" width="1097.77" height="16"/></clipPath>
-<rect class="box" x="10.00" y="220.00" width="1097.77" height="16" fill="rgb(74,100,186)"/>
-<text class="label" x="13.00" y="232.00" clip-path="url(#cf_0)">python</text>
-</g>
-<g class="frame" id="f_0_0" data-name="gc" data-fill="rgb(236,206,78)" data-ox="10.00" data-oy="204.00" data-ow="49.34" data-tip="gc — 12 weight, 4.2% of total, 4.5% of parent, self 0 (0.0%)">
-<title>gc — 12 weight, 4.2% of total, 4.5% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_0"><rect class="clip" x="10.00" y="204.00" width="49.34" height="16"/></clipPath>
-<rect class="box" x="10.00" y="204.00" width="49.34" height="16" fill="rgb(236,206,78)"/>
-<text class="label" x="13.00" y="216.00" clip-path="url(#cf_0_0)">gc</text>
-</g>
-<g class="frame" id="f_0_0_0" data-name="collect" data-fill="rgb(227,213,70)" data-ox="10.00" data-oy="188.00" data-ow="49.34" data-tip="collect — 12 weight, 4.2% of total, 100.0% of parent, self 0 (0.0%)">
-<title>collect — 12 weight, 4.2% of total, 100.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_0_0"><rect class="clip" x="10.00" y="188.00" width="49.34" height="16"/></clipPath>
-<rect class="box" x="10.00" y="188.00" width="49.34" height="16" fill="rgb(227,213,70)"/>
-<text class="label" x="13.00" y="200.00" clip-path="url(#cf_0_0_0)">collect</text>
-</g>
-<g class="frame" id="f_0_0_0_0" data-name="visit" data-fill="rgb(228,176,78)" data-ox="10.00" data-oy="172.00" data-ow="49.34" data-tip="visit — 12 weight, 4.2% of total, 100.0% of parent, self 12 (4.2%)">
-<title>visit — 12 weight, 4.2% of total, 100.0% of parent, self 12 (4.2%)</title>
-<clipPath id="cf_0_0_0_0"><rect class="clip" x="10.00" y="172.00" width="49.34" height="16"/></clipPath>
-<rect class="box" x="10.00" y="172.00" width="49.34" height="16" fill="rgb(228,176,78)"/>
-<text class="label" x="13.00" y="184.00" clip-path="url(#cf_0_0_0_0)">visit</text>
-</g>
-<g class="frame" id="f_0_1" data-name="main" data-fill="rgb(251,196,56)" data-ox="59.34" data-oy="204.00" data-ow="1048.43" data-tip="main — 255 weight, 88.9% of total, 95.5% of parent, self 0 (0.0%)">
-<title>main — 255 weight, 88.9% of total, 95.5% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1"><rect class="clip" x="59.34" y="204.00" width="1048.43" height="16"/></clipPath>
-<rect class="box" x="59.34" y="204.00" width="1048.43" height="16" fill="rgb(251,196,56)"/>
-<text class="label" x="62.34" y="216.00" clip-path="url(#cf_0_1)">main</text>
-</g>
-<g class="frame" id="f_0_1_0" data-name="serve" data-fill="rgb(241,216,64)" data-ox="59.34" data-oy="188.00" data-ow="1048.43" data-tip="serve — 255 weight, 88.9% of total, 100.0% of parent, self 0 (0.0%)">
-<title>serve — 255 weight, 88.9% of total, 100.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0"><rect class="clip" x="59.34" y="188.00" width="1048.43" height="16"/></clipPath>
-<rect class="box" x="59.34" y="188.00" width="1048.43" height="16" fill="rgb(241,216,64)"/>
-<text class="label" x="62.34" y="200.00" clip-path="url(#cf_0_1_0)">serve</text>
-</g>
-<g class="frame" id="f_0_1_0_0" data-name="handle" data-fill="rgb(252,195,48)" data-ox="59.34" data-oy="172.00" data-ow="957.98" data-tip="handle — 233 weight, 81.2% of total, 91.4% of parent, self 0 (0.0%)">
-<title>handle — 233 weight, 81.2% of total, 91.4% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0"><rect class="clip" x="59.34" y="172.00" width="957.98" height="16"/></clipPath>
-<rect class="box" x="59.34" y="172.00" width="957.98" height="16" fill="rgb(252,195,48)"/>
-<text class="label" x="62.34" y="184.00" clip-path="url(#cf_0_1_0_0)">handle</text>
-</g>
-<g class="frame" id="f_0_1_0_0_0" data-name="parse_json" data-fill="rgb(237,179,55)" data-ox="59.34" data-oy="156.00" data-ow="123.34" data-tip="parse_json — 30 weight, 10.5% of total, 12.9% of parent, self 0 (0.0%)">
-<title>parse_json — 30 weight, 10.5% of total, 12.9% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0_0"><rect class="clip" x="59.34" y="156.00" width="123.34" height="16"/></clipPath>
-<rect class="box" x="59.34" y="156.00" width="123.34" height="16" fill="rgb(237,179,55)"/>
-<text class="label" x="62.34" y="168.00" clip-path="url(#cf_0_1_0_0_0)">parse_json</text>
-</g>
-<g class="frame" id="f_0_1_0_0_0_0" data-name="decode" data-fill="rgb(245,224,68)" data-ox="59.34" data-oy="140.00" data-ow="123.34" data-tip="decode — 30 weight, 10.5% of total, 100.0% of parent, self 30 (10.5%)">
-<title>decode — 30 weight, 10.5% of total, 100.0% of parent, self 30 (10.5%)</title>
-<clipPath id="cf_0_1_0_0_0_0"><rect class="clip" x="59.34" y="140.00" width="123.34" height="16"/></clipPath>
-<rect class="box" x="59.34" y="140.00" width="123.34" height="16" fill="rgb(245,224,68)"/>
-<text class="label" x="62.34" y="152.00" clip-path="url(#cf_0_1_0_0_0_0)">decode</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1" data-name="query" data-fill="rgb(236,186,45)" data-ox="182.68" data-oy="156.00" data-ow="834.63" data-tip="query — 203 weight, 70.7% of total, 87.1% of parent, self 0 (0.0%)">
-<title>query — 203 weight, 70.7% of total, 87.1% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0_1"><rect class="clip" x="182.68" y="156.00" width="834.63" height="16"/></clipPath>
-<rect class="box" x="182.68" y="156.00" width="834.63" height="16" fill="rgb(236,186,45)"/>
-<text class="label" x="185.68" y="168.00" clip-path="url(#cf_0_1_0_0_1)">query</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_0" data-name="bson" data-fill="rgb(251,176,43)" data-ox="182.68" data-oy="140.00" data-ow="226.13" data-tip="bson — 55 weight, 19.2% of total, 27.1% of parent, self 0 (0.0%)">
-<title>bson — 55 weight, 19.2% of total, 27.1% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0_1_0"><rect class="clip" x="182.68" y="140.00" width="226.13" height="16"/></clipPath>
-<rect class="box" x="182.68" y="140.00" width="226.13" height="16" fill="rgb(251,176,43)"/>
-<text class="label" x="185.68" y="152.00" clip-path="url(#cf_0_1_0_0_1_0)">bson</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_0_0" data-name="malloc" data-fill="rgb(244,209,57)" data-ox="182.68" data-oy="124.00" data-ow="226.13" data-tip="malloc — 55 weight, 19.2% of total, 100.0% of parent, self 55 (19.2%)">
-<title>malloc — 55 weight, 19.2% of total, 100.0% of parent, self 55 (19.2%)</title>
-<clipPath id="cf_0_1_0_0_1_0_0"><rect class="clip" x="182.68" y="124.00" width="226.13" height="16"/></clipPath>
-<rect class="box" x="182.68" y="124.00" width="226.13" height="16" fill="rgb(244,209,57)"/>
-<text class="label" x="185.68" y="136.00" clip-path="url(#cf_0_1_0_0_1_0_0)">malloc</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_1" data-name="find" data-fill="rgb(239,205,70)" data-ox="408.82" data-oy="140.00" data-ow="608.50" data-tip="find — 148 weight, 51.6% of total, 72.9% of parent, self 0 (0.0%)">
-<title>find — 148 weight, 51.6% of total, 72.9% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0_1_1"><rect class="clip" x="408.82" y="140.00" width="608.50" height="16"/></clipPath>
-<rect class="box" x="408.82" y="140.00" width="608.50" height="16" fill="rgb(239,205,70)"/>
-<text class="label" x="411.82" y="152.00" clip-path="url(#cf_0_1_0_0_1_1)">find</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_1_0" data-name="fetch" data-fill="rgb(244,202,73)" data-ox="408.82" data-oy="124.00" data-ow="164.46" data-tip="fetch — 40 weight, 13.9% of total, 27.0% of parent, self 0 (0.0%)">
-<title>fetch — 40 weight, 13.9% of total, 27.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0_1_1_0"><rect class="clip" x="408.82" y="124.00" width="164.46" height="16"/></clipPath>
-<rect class="box" x="408.82" y="124.00" width="164.46" height="16" fill="rgb(244,202,73)"/>
-<text class="label" x="411.82" y="136.00" clip-path="url(#cf_0_1_0_0_1_1_0)">fetch</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_1_0_0" data-name="memcpy" data-fill="rgb(240,214,49)" data-ox="408.82" data-oy="108.00" data-ow="164.46" data-tip="memcpy — 40 weight, 13.9% of total, 100.0% of parent, self 40 (13.9%)">
-<title>memcpy — 40 weight, 13.9% of total, 100.0% of parent, self 40 (13.9%)</title>
-<clipPath id="cf_0_1_0_0_1_1_0_0"><rect class="clip" x="408.82" y="108.00" width="164.46" height="16"/></clipPath>
-<rect class="box" x="408.82" y="108.00" width="164.46" height="16" fill="rgb(240,214,49)"/>
-<text class="label" x="411.82" y="120.00" clip-path="url(#cf_0_1_0_0_1_1_0_0)">memcpy</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_1_1" data-name="index_scan" data-fill="rgb(252,184,67)" data-ox="573.28" data-oy="124.00" data-ow="370.03" data-tip="index_scan — 90 weight, 31.4% of total, 60.8% of parent, self 0 (0.0%)">
-<title>index_scan — 90 weight, 31.4% of total, 60.8% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0_1_1_1"><rect class="clip" x="573.28" y="124.00" width="370.03" height="16"/></clipPath>
-<rect class="box" x="573.28" y="124.00" width="370.03" height="16" fill="rgb(252,184,67)"/>
-<text class="label" x="576.28" y="136.00" clip-path="url(#cf_0_1_0_0_1_1_1)">index_scan</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_1_1_0" data-name="memcmp" data-fill="rgb(228,176,73)" data-ox="573.28" data-oy="108.00" data-ow="370.03" data-tip="memcmp — 90 weight, 31.4% of total, 100.0% of parent, self 90 (31.4%)">
-<title>memcmp — 90 weight, 31.4% of total, 100.0% of parent, self 90 (31.4%)</title>
-<clipPath id="cf_0_1_0_0_1_1_1_0"><rect class="clip" x="573.28" y="108.00" width="370.03" height="16"/></clipPath>
-<rect class="box" x="573.28" y="108.00" width="370.03" height="16" fill="rgb(228,176,73)"/>
-<text class="label" x="576.28" y="120.00" clip-path="url(#cf_0_1_0_0_1_1_1_0)">memcmp</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_1_2" data-name="read" data-fill="rgb(242,184,79)" data-ox="943.31" data-oy="124.00" data-ow="74.01" data-tip="read — 18 weight, 6.3% of total, 12.2% of parent, self 0 (0.0%)">
-<title>read — 18 weight, 6.3% of total, 12.2% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0_1_1_2"><rect class="clip" x="943.31" y="124.00" width="74.01" height="16"/></clipPath>
-<rect class="box" x="943.31" y="124.00" width="74.01" height="16" fill="rgb(242,184,79)"/>
-<text class="label" x="946.31" y="136.00" clip-path="url(#cf_0_1_0_0_1_1_2)">read</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_1_2_0" data-name="entry_SYSCALL_64" data-fill="rgb(200,85,38)" data-ox="943.31" data-oy="108.00" data-ow="74.01" data-tip="entry_SYSCALL_64 — 18 weight, 6.3% of total, 100.0% of parent, self 0 (0.0%)">
-<title>entry_SYSCALL_64 — 18 weight, 6.3% of total, 100.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0_1_1_2_0"><rect class="clip" x="943.31" y="108.00" width="74.01" height="16"/></clipPath>
-<rect class="box" x="943.31" y="108.00" width="74.01" height="16" fill="rgb(200,85,38)"/>
-<text class="label" x="946.31" y="120.00" clip-path="url(#cf_0_1_0_0_1_1_2_0)">entry_SYSCALL_64</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_1_2_0_0" data-name="do_syscall_64" data-fill="rgb(216,83,43)" data-ox="943.31" data-oy="92.00" data-ow="74.01" data-tip="do_syscall_64 — 18 weight, 6.3% of total, 100.0% of parent, self 0 (0.0%)">
-<title>do_syscall_64 — 18 weight, 6.3% of total, 100.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_0_1_1_2_0_0"><rect class="clip" x="943.31" y="92.00" width="74.01" height="16"/></clipPath>
-<rect class="box" x="943.31" y="92.00" width="74.01" height="16" fill="rgb(216,83,43)"/>
-<text class="label" x="946.31" y="104.00" clip-path="url(#cf_0_1_0_0_1_1_2_0_0)">do_syscall_64</text>
-</g>
-<g class="frame" id="f_0_1_0_0_1_1_2_0_0_0" data-name="vfs_read" data-fill="rgb(197,77,42)" data-ox="943.31" data-oy="76.00" data-ow="74.01" data-tip="vfs_read — 18 weight, 6.3% of total, 100.0% of parent, self 18 (6.3%)">
-<title>vfs_read — 18 weight, 6.3% of total, 100.0% of parent, self 18 (6.3%)</title>
-<clipPath id="cf_0_1_0_0_1_1_2_0_0_0"><rect class="clip" x="943.31" y="76.00" width="74.01" height="16"/></clipPath>
-<rect class="box" x="943.31" y="76.00" width="74.01" height="16" fill="rgb(197,77,42)"/>
-<text class="label" x="946.31" y="88.00" clip-path="url(#cf_0_1_0_0_1_1_2_0_0_0)">vfs_read</text>
-</g>
-<g class="frame" id="f_0_1_0_1" data-name="write" data-fill="rgb(254,189,67)" data-ox="1017.32" data-oy="172.00" data-ow="90.45" data-tip="write — 22 weight, 7.7% of total, 8.6% of parent, self 0 (0.0%)">
-<title>write — 22 weight, 7.7% of total, 8.6% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_1"><rect class="clip" x="1017.32" y="172.00" width="90.45" height="16"/></clipPath>
-<rect class="box" x="1017.32" y="172.00" width="90.45" height="16" fill="rgb(254,189,67)"/>
-<text class="label" x="1020.32" y="184.00" clip-path="url(#cf_0_1_0_1)">write</text>
-</g>
-<g class="frame" id="f_0_1_0_1_0" data-name="compress" data-fill="rgb(226,176,60)" data-ox="1017.32" data-oy="156.00" data-ow="90.45" data-tip="compress — 22 weight, 7.7% of total, 100.0% of parent, self 0 (0.0%)">
-<title>compress — 22 weight, 7.7% of total, 100.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_0_1_0_1_0"><rect class="clip" x="1017.32" y="156.00" width="90.45" height="16"/></clipPath>
-<rect class="box" x="1017.32" y="156.00" width="90.45" height="16" fill="rgb(226,176,60)"/>
-<text class="label" x="1020.32" y="168.00" clip-path="url(#cf_0_1_0_1_0)">compress</text>
-</g>
-<g class="frame" id="f_0_1_0_1_0_0" data-name="deflate" data-fill="rgb(244,224,72)" data-ox="1017.32" data-oy="140.00" data-ow="90.45" data-tip="deflate — 22 weight, 7.7% of total, 100.0% of parent, self 22 (7.7%)">
-<title>deflate — 22 weight, 7.7% of total, 100.0% of parent, self 22 (7.7%)</title>
-<clipPath id="cf_0_1_0_1_0_0"><rect class="clip" x="1017.32" y="140.00" width="90.45" height="16"/></clipPath>
-<rect class="box" x="1017.32" y="140.00" width="90.45" height="16" fill="rgb(244,224,72)"/>
-<text class="label" x="1020.32" y="152.00" clip-path="url(#cf_0_1_0_1_0_0)">deflate</text>
-</g>
-<g class="frame" id="f_1" data-name="worker" data-fill="rgb(76,123,152)" data-ox="1107.77" data-oy="220.00" data-ow="82.23" data-tip="worker — 20 weight, 7.0% of total, 7.0% of parent, self 0 (0.0%)">
-<title>worker — 20 weight, 7.0% of total, 7.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_1"><rect class="clip" x="1107.77" y="220.00" width="82.23" height="16"/></clipPath>
-<rect class="box" x="1107.77" y="220.00" width="82.23" height="16" fill="rgb(76,123,152)"/>
-<text class="label" x="1110.77" y="232.00" clip-path="url(#cf_1)">worker</text>
-</g>
-<g class="frame" id="f_1_0" data-name="loop" data-fill="rgb(253,220,71)" data-ox="1107.77" data-oy="204.00" data-ow="82.23" data-tip="loop — 20 weight, 7.0% of total, 100.0% of parent, self 0 (0.0%)">
-<title>loop — 20 weight, 7.0% of total, 100.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_1_0"><rect class="clip" x="1107.77" y="204.00" width="82.23" height="16"/></clipPath>
-<rect class="box" x="1107.77" y="204.00" width="82.23" height="16" fill="rgb(253,220,71)"/>
-<text class="label" x="1110.77" y="216.00" clip-path="url(#cf_1_0)">loop</text>
-</g>
-<g class="frame" id="f_1_0_0" data-name="poll" data-fill="rgb(234,205,60)" data-ox="1107.77" data-oy="188.00" data-ow="82.23" data-tip="poll — 20 weight, 7.0% of total, 100.0% of parent, self 0 (0.0%)">
-<title>poll — 20 weight, 7.0% of total, 100.0% of parent, self 0 (0.0%)</title>
-<clipPath id="cf_1_0_0"><rect class="clip" x="1107.77" y="188.00" width="82.23" height="16"/></clipPath>
-<rect class="box" x="1107.77" y="188.00" width="82.23" height="16" fill="rgb(234,205,60)"/>
-<text class="label" x="1110.77" y="200.00" clip-path="url(#cf_1_0_0)">poll</text>
-</g>
-<g class="frame" id="f_1_0_0_0" data-name="epoll_wait" data-fill="rgb(252,186,77)" data-ox="1107.77" data-oy="172.00" data-ow="82.23" data-tip="epoll_wait — 20 weight, 7.0% of total, 100.0% of parent, self 20 (7.0%)">
-<title>epoll_wait — 20 weight, 7.0% of total, 100.0% of parent, self 20 (7.0%)</title>
-<clipPath id="cf_1_0_0_0"><rect class="clip" x="1107.77" y="172.00" width="82.23" height="16"/></clipPath>
-<rect class="box" x="1107.77" y="172.00" width="82.23" height="16" fill="rgb(252,186,77)"/>
-<text class="label" x="1110.77" y="184.00" clip-path="url(#cf_1_0_0_0)">epoll_wait</text>
-</g>
-</svg>
-</div></div></section>
-<section id="frames"><div class="section-head"><h2>Hot functions</h2><div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true" aria-controls="tab-self">Self time</button><button type="button" role="tab" aria-selected="false" aria-controls="tab-wide">Inclusive time</button></div></div><div class="table-card"><div class="table-tools"><input class="filter" id="filter" type="search" placeholder="Filter functions" aria-label="Filter functions"><span class="hint">Self time: where the CPU was. Inclusive: the function and everything it called.</span></div><div id="tab-self"><table><thead><tr><th>Function</th><th class="num">Self</th></tr></thead><tbody><tr data-name="memcmp"><td><div class="fn mono">memcmp</div><details><summary>Call path</summary><code>python → main → serve → handle → query → find → index_scan → memcmp</code></details></td><td class="num">31.4%<div class="inline-meter"><span style="width:31.36%"></span></div></td></tr><tr data-name="malloc"><td><div class="fn mono">malloc</div><details><summary>Call path</summary><code>python → main → serve → handle → query → bson → malloc</code></details></td><td class="num">19.2%<div class="inline-meter"><span style="width:19.16%"></span></div></td></tr><tr data-name="memcpy"><td><div class="fn mono">memcpy</div><details><summary>Call path</summary><code>python → main → serve → handle → query → find → fetch → memcpy</code></details></td><td class="num">13.9%<div class="inline-meter"><span style="width:13.94%"></span></div></td></tr><tr data-name="decode"><td><div class="fn mono">decode</div><details><summary>Call path</summary><code>python → main → serve → handle → parse_json → decode</code></details></td><td class="num">10.5%<div class="inline-meter"><span style="width:10.45%"></span></div></td></tr><tr data-name="deflate"><td><div class="fn mono">deflate</div><details><summary>Call path</summary><code>python → main → serve → write → compress → deflate</code></details></td><td class="num">7.7%<div class="inline-meter"><span style="width:7.67%"></span></div></td></tr><tr data-name="epoll_wait"><td><div class="fn mono">epoll_wait</div><details><summary>Call path</summary><code>worker → loop → poll → epoll_wait</code></details></td><td class="num">7.0%<div class="inline-meter"><span style="width:6.97%"></span></div></td></tr><tr data-name="vfs_read"><td><div class="fn mono">vfs_read</div><details><summary>Call path</summary><code>python → … → read → entry_SYSCALL_64 → do_syscall_64 → vfs_read</code></details></td><td class="num">6.3%<div class="inline-meter"><span style="width:6.27%"></span></div></td></tr><tr data-name="visit"><td><div class="fn mono">visit</div><details><summary>Call path</summary><code>python → gc → collect → visit</code></details></td><td class="num">4.2%<div class="inline-meter"><span style="width:4.18%"></span></div></td></tr></tbody></table></div><div id="tab-wide" class="hidden"><table><thead><tr><th>Function</th><th class="num">Inclusive</th></tr></thead><tbody><tr data-name="serve"><td><div class="fn mono">serve</div><details><summary>Call path</summary><code>python → main → serve</code></details></td><td class="num">88.9%<div class="inline-meter"><span style="width:88.85%"></span></div></td></tr><tr data-name="handle"><td><div class="fn mono">handle</div><details><summary>Call path</summary><code>python → main → serve → handle</code></details></td><td class="num">81.2%<div class="inline-meter"><span style="width:81.18%"></span></div></td></tr><tr data-name="query"><td><div class="fn mono">query</div><details><summary>Call path</summary><code>python → main → serve → handle → query</code></details></td><td class="num">70.7%<div class="inline-meter"><span style="width:70.73%"></span></div></td></tr><tr data-name="find"><td><div class="fn mono">find</div><details><summary>Call path</summary><code>python → main → serve → handle → query → find</code></details></td><td class="num">51.6%<div class="inline-meter"><span style="width:51.57%"></span></div></td></tr><tr data-name="memcmp"><td><div class="fn mono">memcmp</div><details><summary>Call path</summary><code>python → main → serve → handle → query → find → index_scan → memcmp</code></details></td><td class="num">31.4%<div class="inline-meter"><span style="width:31.36%"></span></div></td></tr><tr data-name="malloc"><td><div class="fn mono">malloc</div><details><summary>Call path</summary><code>python → main → serve → handle → query → bson → malloc</code></details></td><td class="num">19.2%<div class="inline-meter"><span style="width:19.16%"></span></div></td></tr><tr data-name="memcpy"><td><div class="fn mono">memcpy</div><details><summary>Call path</summary><code>python → main → serve → handle → query → find → fetch → memcpy</code></details></td><td class="num">13.9%<div class="inline-meter"><span style="width:13.94%"></span></div></td></tr><tr data-name="decode"><td><div class="fn mono">decode</div><details><summary>Call path</summary><code>python → main → serve → handle → parse_json → decode</code></details></td><td class="num">10.5%<div class="inline-meter"><span style="width:10.45%"></span></div></td></tr></tbody></table></div></div></section>
-<section id="method"><div class="section-head"><h2>How the numbers are counted</h2></div><div class="method"><div class="panel"><h3>Width and self time</h3><p>A frame&#x27;s width is on-CPU time in that function and everything it called. Self time is the part not covered by its children: that is where the CPU was.</p></div><div class="panel"><h3>Weighting</h3><p>Folded counts are used as written.</p></div><div class="panel"><h3>Threads</h3><p>Numbered threads such as conn1 and conn2 are merged into conn*, so one code path is one tower. Use --per-thread to keep them apart.</p></div><div class="panel"><h3>Unnamed frames</h3><p>[unknown] is every unnamed address in a module under one name. Its self time is counted under the nearest named caller. Missing symbols are only raised when there is no named caller.</p></div></div></section>
+  <h2 id="start">Quick start</h2>
+  <p class="step">1. Get the code. Python 3 and <code>perf</code> are all you need.</p>
+<pre>git clone https://github.com/deepakraib/cpuflame.git
+cd cpuflame</pre>
+  <p class="step">2. Record a running process for 60 seconds, for example <code>mongod</code>, <code>mysqld</code> or <code>valkey-server</code>.</p>
+<pre>sudo perf record -a -g -F99 -p $(pgrep -x mysqld) -- sleep 60
+sudo perf script &gt; perf.script</pre>
+  <p class="step">3. Write the report and open <code>flamegraph.html</code> in a browser.</p>
+<pre>python3 tools/cpuflame html -i perf.script -o flamegraph.html</pre>
+  <p class="note">No perf handy? <code>python3 tools/cpuflame example</code> draws a sample graph. The <a href="https://github.com/deepakraib/cpuflame#readme">README</a> covers remote captures, compressed input and every option.</p>
 </main>
-<footer><div class="wrap">Generated by cpuflame. Self-contained: nothing on this page is loaded from the network.</div></footer>
-<div class="toast" id="toast" role="status"></div>
-<script>
-(function () {
-  var root = document.documentElement;
-  function store(key, value) { try { if (value === undefined) return localStorage.getItem(key); localStorage.setItem(key, value); } catch (e) { return null; } }
-  var theme = store("cpuflame-theme");
-  if (theme === "light" || theme === "dark") root.setAttribute("data-theme", theme);
-  var themeBtn = document.getElementById("theme");
-  function themeLabel() {
-    var t = root.getAttribute("data-theme");
-    themeBtn.textContent = t === "dark" ? "Light" : t === "light" ? "Dark" : (matchMedia("(prefers-color-scheme: dark)").matches ? "Light" : "Dark");
-  }
-  if (themeBtn) {
-    themeLabel();
-    themeBtn.addEventListener("click", function () {
-      var dark = root.getAttribute("data-theme") === "dark" ||
-        (!root.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
-      var next = dark ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      store("cpuflame-theme", next);
-      themeLabel();
-    });
-  }
-  var printBtn = document.getElementById("print");
-  if (printBtn) printBtn.addEventListener("click", function () { window.print(); });
-
-  var toast = document.getElementById("toast");
-  function say(text) {
-    if (!toast) return;
-    toast.textContent = text;
-    toast.classList.add("show");
-    clearTimeout(say.t);
-    say.t = setTimeout(function () { toast.classList.remove("show"); }, 1600);
-  }
-  function copy(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { say("Copied"); }, function () { fallback(text); });
-    } else { fallback(text); }
-  }
-  function fallback(text) {
-    var area = document.createElement("textarea");
-    area.value = text; document.body.appendChild(area); area.select();
-    try { document.execCommand("copy"); say("Copied"); } catch (e) { say("Copy failed"); }
-    document.body.removeChild(area);
-  }
-  document.querySelectorAll("[data-copy]").forEach(function (btn) {
-    btn.addEventListener("click", function () { copy(btn.getAttribute("data-copy")); });
-  });
-
-  // Graph toolbar.
-  var input = document.getElementById("flame-q");
-  var matches = document.getElementById("matches");
-  var stage = document.getElementById("stage");
-  function goGraph() {
-    var section = document.getElementById("graph");
-    if (section) section.scrollIntoView({behavior: "smooth", block: "start"});
-  }
-  window.addEventListener("flamesearch", function (ev) {
-    var d = ev.detail || {};
-    if (input && document.activeElement !== input) input.value = d.query || "";
-    if (!matches) return;
-    matches.textContent = d.query ? (d.hits + (d.hits === 1 ? " frame, " : " frames, ") + d.pct.toFixed(1) + "% of the drawn graph") : "";
-  });
-  if (input) {
-    input.addEventListener("input", function () { if (window.flameSearch) window.flameSearch(input.value, true); });
-    input.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter" && window.flameZoomFirst) { window.flameZoomFirst(); ev.preventDefault(); }
-      if (ev.key === "Escape") { input.value = ""; if (window.flameSearch) window.flameSearch("", true); input.blur(); }
-    });
-  }
-  window.addEventListener("keydown", function (ev) {
-    var t = ev.target;
-    if (ev.key === "/" && !(t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
-      if (input) { goGraph(); input.focus(); ev.preventDefault(); }
-    }
-  });
-  var resetBtn = document.getElementById("reset");
-  if (resetBtn) resetBtn.addEventListener("click", function () {
-    if (input) input.value = "";
-    if (window.flameReset) window.flameReset();
-    if (window.flameSearch) window.flameSearch("", true);
-  });
-  var tallBtn = document.getElementById("tall");
-  if (tallBtn && stage) tallBtn.addEventListener("click", function () {
-    stage.classList.toggle("tall");
-    tallBtn.textContent = stage.classList.contains("tall") ? "Fit height" : "Full height";
-  });
-  var dl = document.getElementById("download");
-  if (dl && stage) dl.addEventListener("click", function () {
-    var svg = stage.querySelector("svg");
-    if (!svg) return;
-    var text = '<?xml version="1.0" encoding="UTF-8"?>\n' + svg.outerHTML;
-    var url = URL.createObjectURL(new Blob([text], {type: "image/svg+xml"}));
-    var a = document.createElement("a");
-    a.href = url; a.download = "flamegraph.svg"; document.body.appendChild(a); a.click();
-    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 500);
-  });
-  document.querySelectorAll("[data-highlight]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var q = btn.getAttribute("data-highlight");
-      if (input) input.value = q;
-      if (window.flameSearch) window.flameSearch(q, true);
-      goGraph();
-    });
-  });
-
-  // Start the graph at its root, which is the bottom row.
-  if (stage && stage.getAttribute("data-icicle") !== "1") stage.scrollTop = stage.scrollHeight;
-
-  // Table tabs and filter.
-  var tabs = document.querySelectorAll(".tabs button");
-  tabs.forEach(function (tab) {
-    tab.addEventListener("click", function () {
-      tabs.forEach(function (other) {
-        var on = other === tab;
-        other.setAttribute("aria-selected", on ? "true" : "false");
-        document.getElementById(other.getAttribute("aria-controls")).classList.toggle("hidden", !on);
-      });
-    });
-  });
-  var filter = document.getElementById("filter");
-  if (filter) filter.addEventListener("input", function () {
-    var q = filter.value.toLowerCase();
-    document.querySelectorAll("tbody tr[data-name]").forEach(function (row) {
-      row.classList.toggle("hidden", q && row.getAttribute("data-name").toLowerCase().indexOf(q) === -1);
-    });
-  });
-
-  // Highlight the section in view.
-  var links = Array.prototype.slice.call(document.querySelectorAll(".nav a"));
-  if ("IntersectionObserver" in window) {
-    var seen = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        links.forEach(function (link) { link.classList.toggle("on", link.getAttribute("href") === "#" + entry.target.id); });
-      });
-    }, {rootMargin: "-40% 0px -55% 0px"});
-    links.forEach(function (link) {
-      var target = document.querySelector(link.getAttribute("href"));
-      if (target) seen.observe(target);
-    });
-  }
-})();
-</script>
+<footer>cpuflame is open source. This page loads nothing from the network.</footer>
 </body>
 </html>

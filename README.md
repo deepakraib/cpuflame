@@ -8,10 +8,10 @@ It samples the process with `perf`, draws an interactive flame graph, and writes
 
 The report names the frames that used the most CPU and gives a next step: missing symbols, a spinlock, the allocator, copies, kernel time, or no single hotspot. `cpuflame html` puts the graph and that conclusion on one page.
 
-See an example report: [deepakraib.github.io/cpuflame](https://deepakraib.github.io/cpuflame/). It is drawn from the built-in sample stacks, not from a real server. To make it again:
+See the project page at [deepakraib.github.io/cpuflame](https://deepakraib.github.io/cpuflame/), or open the [example report](https://deepakraib.github.io/cpuflame/example.html) directly. It is drawn from the built-in sample stacks, not from a real server. To make it again:
 
 ```bash
-python3 tools/cpuflame html -i docs/example.folded -o docs/index.html --title "Example CPU flame report"
+python3 tools/cpuflame html -i docs/example.folded -o docs/example.html --title "Example CPU flame report"
 ```
 
 The same report has an interactive flame graph. Click a frame to zoom, or type to search:
